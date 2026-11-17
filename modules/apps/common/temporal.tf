@@ -4,12 +4,30 @@ resource "helm_release" "temporal" {
   chart      = "temporal"
   namespace  = var.namespace
   version    = var.temporal_chart_version
-  timeout = 100
+  timeout    = 100
 
   values = [
     yamlencode({
       nameOverride     = "nected-temporal"
       fullnameOverride = "nected-temporal"
+
+      # Same hook the nected chart runs. Both releases carry it so install
+      # order does not matter: the first run creates the Secret, the second
+      # sees an unchanged payload hash and exits without writing.
+      # The same job. Temporal has no encryption-at-rest key, so commonSecret
+      # stays off and nothing renders until credentials are enabled.
+      secretsmanager = merge(local.secretsmanager_values, {
+        commonSecret = { enabled = false }
+        credentials = merge(local.secretsmanager_values.credentials, {
+          temporalFullname = "nected-temporal"
+          # Temporal reads two: the Postgres password for the default store and
+          # the Elasticsearch/OpenSearch password for the visibility store.
+          requiredKeys = distinct([
+            var.secret_manager.temporal_password_key,
+            var.secret_manager.temporal_elasticsearch_password_key,
+          ])
+        })
+      })
       additionalAnnotations = {
         "instrumentation.opentelemetry.io/inject-java"   = "false"
         "instrumentation.opentelemetry.io/inject-dotnet" = "false"
@@ -58,7 +76,7 @@ resource "helm_release" "temporal" {
           persistence = {
             default = {
               driver = "${var.temporal_persistant_driver}"
-              sql = {
+              sql = merge({
                 driver          = "postgres12"
                 maxConns        = 30
                 maxIdleConns    = 10
@@ -67,12 +85,20 @@ resource "helm_release" "temporal" {
                 host            = var.postgresql_host
                 port            = 5432
                 user            = var.pg_admin_user
-                password        = var.pg_admin_passwd
                 tls = {
                   enabled                = true
                   enableHostVerification = false
                 }
-              }
+                },
+                # existingSecret suppresses the chart-rendered Secret entirely,
+                # so the password never appears in the release manifest.
+                var.secret_manager.enabled ? {
+                  existingSecret = var.secret_manager.target_secret
+                  secretKey      = var.secret_manager.temporal_password_key
+                  } : {
+                  password = var.pg_admin_passwd
+                }
+              )
               cassandra = {
                 hosts    = "${var.seed_node_list}"
                 port     = 9042
@@ -203,7 +229,10 @@ resource "helm_release" "temporal" {
         )
       }
 
-      elasticsearch = {
+      # external = true forces the VISIBILITY store onto the elasticsearch
+      # driver whatever persistence.visibility says, so this block - not a
+      # visibility.sql block - is what supplies the visibility password.
+      elasticsearch = merge({
         external = true
         enabled  = false
         host     = "${var.elasticsearch_ip}"
@@ -211,8 +240,18 @@ resource "helm_release" "temporal" {
         port     = "${var.elasticsearch_port}"
         version  = "v7"
         username = "${var.elasticsearch_admin_username}"
-        password = "${var.elasticsearch_admin_password}"
-      }
+        },
+        # Same reasoning as the default store above: existingSecret suppresses
+        # the chart-rendered Secret, so the password never reaches the release
+        # manifest. Passing it inline here would have put the plaintext back in
+        # `helm get values` and in the rendered visibility-store Secret.
+        var.secret_manager.enabled ? {
+          existingSecret = var.secret_manager.target_secret
+          secretKey      = var.secret_manager.temporal_elasticsearch_password_key
+          } : {
+          password = var.elasticsearch_admin_password
+        }
+      )
 
       prometheus = {
         enabled = false
