@@ -189,8 +189,9 @@ module "azure_nected_app" {
     ear_secret_value = var.nected_common_secret_value == null ? "" : var.nected_common_secret_value
     ear_remote_key   = local.sm_enabled ? local.sm_ear_id : ""
 
-    temporal_password_key = var.secret_manager.temporal_password_key
-    service_account_name  = var.secret_manager.service_account_name
+    temporal_password_key               = var.secret_manager.temporal_password_key
+    temporal_elasticsearch_password_key = var.secret_manager.temporal_elasticsearch_password_key
+    service_account_name                = var.secret_manager.service_account_name
 
     # Workload Identity is annotation-driven, unlike EKS Pod Identity: the
     # client id has to reach the service account the chart renders.

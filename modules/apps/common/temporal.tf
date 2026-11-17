@@ -1,7 +1,7 @@
 resource "helm_release" "temporal" {
   name       = "temporal"
-  #repository = "file:///tmp/nected-charts-local/charts/temporal" #"https://charts.nected.io"
-  chart      = "/tmp/nected-charts-local/charts/temporal"
+  repository = "https://charts.nected.io"
+  chart      = "temporal"
   namespace  = var.namespace
   version    = var.temporal_chart_version
   timeout    = 100
@@ -20,8 +20,12 @@ resource "helm_release" "temporal" {
         commonSecret = { enabled = false }
         credentials = merge(local.secretsmanager_values.credentials, {
           temporalFullname = "nected-temporal"
-          # Temporal only reads the store password.
-          requiredKeys = [var.secret_manager.temporal_password_key]
+          # Temporal reads two: the Postgres password for the default store and
+          # the Elasticsearch/OpenSearch password for the visibility store.
+          requiredKeys = distinct([
+            var.secret_manager.temporal_password_key,
+            var.secret_manager.temporal_elasticsearch_password_key,
+          ])
         })
       })
       additionalAnnotations = {
@@ -225,7 +229,10 @@ resource "helm_release" "temporal" {
         )
       }
 
-      elasticsearch = {
+      # external = true forces the VISIBILITY store onto the elasticsearch
+      # driver whatever persistence.visibility says, so this block - not a
+      # visibility.sql block - is what supplies the visibility password.
+      elasticsearch = merge({
         external = true
         enabled  = false
         host     = "${var.elasticsearch_ip}"
@@ -233,8 +240,18 @@ resource "helm_release" "temporal" {
         port     = "${var.elasticsearch_port}"
         version  = "v7"
         username = "${var.elasticsearch_admin_username}"
-        password = "${var.elasticsearch_admin_password}"
-      }
+        },
+        # Same reasoning as the default store above: existingSecret suppresses
+        # the chart-rendered Secret, so the password never reaches the release
+        # manifest. Passing it inline here would have put the plaintext back in
+        # `helm get values` and in the rendered visibility-store Secret.
+        var.secret_manager.enabled ? {
+          existingSecret = var.secret_manager.target_secret
+          secretKey      = var.secret_manager.temporal_elasticsearch_password_key
+          } : {
+          password = var.elasticsearch_admin_password
+        }
+      )
 
       prometheus = {
         enabled = false

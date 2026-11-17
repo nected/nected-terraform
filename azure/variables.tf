@@ -378,7 +378,7 @@ variable "az_pg_disk_size" {
 variable "az_pg_sku_name" {
   type        = string
   description = "Posgresql SKU Name"
-  default     = "GP_Standard_D2ds_v5"
+  default     = "GP_Standard_D4ds_v5"
 }
 
 ###################################
@@ -481,13 +481,13 @@ variable "namespace" {
 variable "temporal_chart_version" {
   type        = string
   description = "Temporal Helm Chart Version"
-  default     = "0.54.7"
+  default     = "0.54.3"
 }
 
 variable "nected_chart_version" {
   type        = string
   description = "Nected Helm Chart Version"
-  default     = "0.4.70"
+  default     = "0.4.67"
 }
 
 variable "datastore_chart_version" {
@@ -758,7 +758,11 @@ variable "secret_manager" {
     fail_open = optional(bool, true)
 
     temporal_password_key = optional(string, "MASTER_DB_PASSWORD")
-    service_account_name  = optional(string, "nected-secret-sync")
+    # The visibility store password. elasticsearch.external forces the
+    # visibility store onto the elasticsearch driver, so this is the
+    # Elasticsearch/OpenSearch password, not the Postgres one above.
+    temporal_elasticsearch_password_key = optional(string, "ELASTIC_PASSWORD")
+    service_account_name                = optional(string, "nected-secret-sync")
   })
 
   default = {}

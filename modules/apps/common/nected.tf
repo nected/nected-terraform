@@ -1,7 +1,7 @@
 resource "helm_release" "nected" {
   name       = "nected"
-  #repository = "https://charts.nected.io"
-  chart      = "/tmp/nected-charts-local/charts/nected"
+  repository = "https://charts.nected.io"
+  chart      = "nected"
   namespace  = var.namespace
   timeout    = 600
   version    = var.nected_chart_version

@@ -446,6 +446,12 @@ variable "secret_manager" {
     # Key within the blob that temporal reads as its store password.
     temporal_password_key = optional(string, "MASTER_DB_PASSWORD")
 
+    # Key within the blob that temporal reads as its VISIBILITY store password.
+    # elasticsearch.external forces the visibility store onto the elasticsearch
+    # driver, so this is the Elasticsearch/OpenSearch password - a different
+    # credential from temporal_password_key, which is Postgres.
+    temporal_elasticsearch_password_key = optional(string, "ELASTIC_PASSWORD")
+
     aws_region      = optional(string, "")
     azure_vault_url = optional(string, "")
 

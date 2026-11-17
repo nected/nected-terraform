@@ -544,13 +544,13 @@ variable "namespace" {
 variable "temporal_chart_version" {
   type        = string
   description = "Temporal Helm Chart Version"
-  default     = "0.54.7"
+  default     = "0.54.3"
 }
 
 variable "nected_chart_version" {
   type        = string
   description = "Nected Helm Chart Version"
-  default     = "0.4.70"
+  default     = "0.4.67"
 }
 
 variable "datastore_chart_version" {
@@ -706,7 +706,7 @@ variable "nected_env_overrides" {
 
 variable "nected_existing_secret_name" {
   type        = string
-  description = "Nected services env secret name"
+  description = "Nected services env secret name, ignored if secretmanager is enabled"
   default     = ""
 }
 
@@ -801,7 +801,11 @@ variable "secret_manager" {
     fail_open = optional(bool, true)
 
     temporal_password_key = optional(string, "MASTER_DB_PASSWORD")
-    service_account_name  = optional(string, "nected-secret-sync")
+    # The visibility store password. elasticsearch.external forces the
+    # visibility store onto the elasticsearch driver, so this is the
+    # Elasticsearch/OpenSearch password, not the Postgres one above.
+    temporal_elasticsearch_password_key = optional(string, "ELASTIC_PASSWORD")
+    service_account_name                = optional(string, "nected-secret-sync")
 
     # Customer-managed key for the secret, and how long a delete is recoverable.
     kms_key_arn             = optional(string, null)
